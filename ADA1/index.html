@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Panadería May — Sistema de Inventarios (I.O.)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- Barra de Navegación -->
+  <header class="bg-gradient-to-r from-amber-900 to-amber-700 text-white shadow-md sticky top-0 z-20">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-lg bg-amber-100 text-amber-900 font-bold flex items-center justify-center text-lg shadow">
+          PM
+        </div>
+        <div>
+          <h1 class="text-xl font-bold leading-tight">Panadería May</h1>
+          <p class="text-xs text-amber-200">Sistema de Control de Inventarios • Investigación de Operaciones</p>
+        </div>
+      </div>
+
+      <nav class="flex flex-wrap gap-1.5" id="nav-tabs">
+        <button onclick="cambiarTab('inventario')" data-tab="inventario" class="tab-btn px-3.5 py-2 rounded-lg text-sm font-semibold transition">Inventario</button>
+        <button onclick="cambiarTab('entradas')" data-tab="entradas" class="tab-btn px-3.5 py-2 rounded-lg text-sm font-semibold transition">Entradas</button>
+        <button onclick="cambiarTab('salidas')" data-tab="salidas" class="tab-btn px-3.5 py-2 rounded-lg text-sm font-semibold transition">Salidas</button>
+        <button onclick="cambiarTab('historial')" data-tab="historial" class="tab-btn px-3.5 py-2 rounded-lg text-sm font-semibold transition">Historial</button>
+        <button onclick="cambiarTab('mer')" data-tab="mer" class="tab-btn px-3.5 py-2 rounded-lg text-sm font-semibold transition">Modelo MER</button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Alerta flotante de notificación -->
+  <div id="toast" class="hidden fixed bottom-5 right-5 z-50 px-4 py-3 rounded-lg shadow-lg text-sm font-semibold text-white"></div>
+
+  <!-- Contenido Principal -->
+  <main class="max-w-6xl w-full mx-auto px-4 py-6 flex-1">
+    <section id="tab-inventario" class="tab-panel"></section>
+    <section id="tab-entradas" class="tab-panel hidden"></section>
+    <section id="tab-salidas" class="tab-panel hidden"></section>
+    <section id="tab-historial" class="tab-panel hidden"></section>
+    <section id="tab-mer" class="tab-panel hidden"></section>
+  </main>
+
+  <footer class="text-center text-xs text-slate-500 py-4 border-t border-slate-200 bg-white">
+    Panadería May • Sistema Web de Teoría de Inventarios (EOQ, Punto de Reorden, Stock de Seguridad y BOM)
+    <button onclick="resetearDatos()" class="ml-3 underline text-amber-700 hover:text-amber-900">Restablecer datos de ejemplo</button>
+  </footer>
+
+  <script>
+    // ========================
+    // 1. DATOS INICIALES (BD EN MEMORIA + LOCALSTORAGE)
+    // ========================
+    const DATOS_INICIALES = {
+      materiasPrimas: [
+        { id: 1, nombre: "Harina de Trigo", unidad: "kg", stock: 18.5, puntoReorden: 25.0, eoq: 120, stockSeguridad: 8.0, proveedor: "Molinos del Sureste S.A.", leadTime: 3 },
+        { id: 2, nombre: "Azúcar Refinada", unidad: "kg", stock: 42.0, puntoReorden: 18.0, eoq: 80, stockSeguridad: 5.0, proveedor: "Ingenio San Rafael", leadTime: 2 },
+        { id: 3, nombre: "Levadura Fresca", unidad: "kg", stock: 2.4, puntoReorden: 3.5, eoq: 15, stockSeguridad: 1.2, proveedor: "Distribuidora Panificadora", leadTime: 2 },
+        { id: 4, nombre: "Mantequilla Sin Sal", unidad: "kg", stock: 16.0, puntoReorden: 12.0, eoq: 45, stockSeguridad: 4.0, proveedor: "Lácteos del Caribe", leadTime: 3 },
+        { id: 5, nombre: "Huevo Fresco", unidad: "pzas", stock: 340, puntoReorden: 180, eoq: 600, stockSeguridad: 60, proveedor: "Avícola Peninsular", leadTime: 2 },
+        { id: 6, nombre: "Leche Entera", unidad: "L", stock: 38.0, puntoReorden: 20.0, eoq: 70, stockSeguridad: 6.0, proveedor: "Lácteos del Caribe", leadTime: 1 }
+      ],
+      productos: [
+        {
+          id: 1, nombre: "Concha (Vainilla / Chocolate)", precio: 12,
+          receta: [
+            { insumoId: 1, cantidad: 0.08 },
+            { insumoId: 2, cantidad: 0.025 },
+            { insumoId: 4, cantidad: 0.02 },
+            { insumoId: 3, cantidad: 0.005 },
+            { insumoId: 5, cantidad: 0.5 }
+          ]
+        },
+        {
+          id: 2, nombre: "Pan Francés / Bolillo", precio: 6,
+          receta: [
+            { insumoId: 1, cantidad: 0.08 },
+            { insumoId: 3, cantidad: 0.005 },
+            { insumoId: 2, cantidad: 0.005 }
+          ]
+        },
+        {
+          id: 3, nombre: "Pastel Tres Leches", precio: 280,
+          receta: [
+            { insumoId: 1, cantidad: 0.30 },
+            { insumoId: 6, cantidad: 0.75 },
+            { insumoId: 5, cantidad: 6 },
+            { insumoId: 2, cantidad: 0.20 },
+            { insumoId: 4, cantidad: 0.10 }
+          ]
+        },
+        {
+          id: 4, nombre: "Cuernito de Mantequilla", precio: 15,
+          receta: [
+            { insumoId: 1, cantidad: 0.07 },
+            { insumoId: 4, cantidad: 0.035 },
+            { insumoId: 2, cantidad: 0.015 },
+            { insumoId: 3, cantidad: 0.004 },
+            { insumoId: 5, cantidad: 0.5 }
+          ]
+        }
+      ],
+      historial: [
+        { fecha: "26/11/2026 11:42", tipo: "SALIDA", item: "Concha (Vainilla / Chocolate)", cantidad: "40 pzas ($480)", detalle: "Descontó: Harina (-3.2 kg), Azúcar (-1.0 kg), Mantequilla (-0.8 kg), Levadura (-0.2 kg), Huevo (-20 pzas)" },
+        { fecha: "26/11/2026 10:15", tipo: "ENTRADA", item: "Azúcar Refinada", cantidad: "+80 kg", detalle: "Reposición EOQ • Stock actualizado" },
+        { fecha: "26/11/2026 09:30", tipo: "SALIDA", item: "Pan Francés / Bolillo", cantidad: "60 pzas ($360)", detalle: "Descontó: Harina (-4.8 kg), Levadura (-0.3 kg), Azúcar (-0.3 kg)" }
+      ]
+    };
+
+    let state = JSON.parse(localStorage.getItem("panaderia_may_v1")) || structuredClone(DATOS_INICIALES);
+    let tabActual = "inventario";
+
+    function guardarEstado() {
+      localStorage.setItem("panaderia_may_v1", JSON.stringify(state));
+    }
+
+    function resetearDatos() {
+      state = structuredClone(DATOS_INICIALES);
+      guardarEstado();
+      renderizarTodo();
+      mostrarToast("Datos de ejemplo restablecidos.", "bg-amber-700");
+    }
+
+    function mostrarToast(msg, colorClass = "bg-emerald-600") {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.className = `fixed bottom-5 right-5 z-50 px-4 py-3 rounded-lg shadow-lg text-sm font-semibold text-white ${colorClass}`;
+      setTimeout(() => t.classList.add("hidden"), 3200);
+    }
+
+    function formatoNum(n) {
+      return Number(n).toLocaleString("es-MX", { maximumFractionDigits: 2 });
+    }
+
+    function obtenerEstadoInsumo(m) {
+      if (m.stock <= m.puntoReorden) {
+        return { texto: `REORDENAR (Pedir ${m.eoq} ${m.unidad})`, clase: "bg-red-100 text-red-700", critico: true };
+      }
+      if (m.stock <= m.puntoReorden * 1.35) {
+        return { texto: "EN PRECAUCIÓN", clase: "bg-amber-100 text-amber-800", critico: false };
+      }
+      return { texto: "ÓPTIMO", clase: "bg-emerald-100 text-emerald-700", critico: false };
+    }
+
+    // ========================
+    // 2. NAVEGACIÓN DE PESTAÑAS
+    // ========================
+    function cambiarTab(tab) {
+      tabActual = tab;
+      document.querySelectorAll(".tab-panel").forEach(p => p.classList.add("hidden"));
+      document.getElementById(`tab-${tab}`).classList.remove("hidden");
+
+      document.querySelectorAll(".tab-btn").forEach(btn => {
+        if (btn.dataset.tab === tab) {
+          btn.className = "tab-btn px-3.5 py-2 rounded-lg text-sm font-semibold bg-white text-amber-900 shadow";
+        } else {
+          btn.className = "tab-btn px-3.5 py-2 rounded-lg text-sm font-semibold text-amber-100 bg-white/10 hover:bg-white/20";
+        }
+      });
+      renderizarTodo();
+    }
+
+    // ========================
+    // 3. RENDER: INVENTARIO
+    // ========================
+    function renderInventario() {
+      const criticos = state.materiasPrimas.filter(m => m.stock <= m.puntoReorden).length;
+      const filas = state.materiasPrimas.map(m => {
+        const est = obtenerEstadoInsumo(m);
+        return `
+          <tr class="border-b border-slate-200 hover:bg-slate-50">
+            <td class="px-4 py-3 font-semibold text-slate-800">${m.nombre}</td>
+            <td class="px-4 py-3 font-bold ${est.critico ? 'text-red-600' : 'text-slate-900'}">${formatoNum(m.stock)} ${m.unidad}</td>
+            <td class="px-4 py-3">${formatoNum(m.puntoReorden)} ${m.unidad}</td>
+            <td class="px-4 py-3">${formatoNum(m.eoq)} ${m.unidad}</td>
+            <td class="px-4 py-3">${formatoNum(m.stockSeguridad)} ${m.unidad}</td>
+            <td class="px-4 py-3"><span class="px-2.5 py-1 rounded-full text-xs font-bold ${est.clase}">${est.texto}</span></td>
+          </tr>`;
+      }).join("");
+
+      document.getElementById("tab-inventario").innerHTML = `
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+          <div class="bg-white rounded-xl p-4 border border-slate-200 border-l-4 border-l-amber-600 shadow-sm">
+            <p class="text-xs font-bold uppercase text-slate-500">Total Materias Primas</p>
+            <p class="text-2xl font-bold text-slate-900 mt-1">${state.materiasPrimas.length} Insumos</p>
+            <p class="text-xs text-slate-500 mt-1">Monitoreados con EOQ y Punto de Reorden</p>
+          </div>
+          <div class="bg-white rounded-xl p-4 border border-slate-200 border-l-4 border-l-red-600 shadow-sm">
+            <p class="text-xs font-bold uppercase text-slate-500">Alertas de Reorden (Stock ≤ R)</p>
+            <p class="text-2xl font-bold ${criticos > 0 ? 'text-red-600' : 'text-emerald-600'} mt-1">${criticos} Críticos</p>
+            <p class="text-xs text-slate-500 mt-1">${criticos > 0 ? 'Requieren emitir orden de compra hoy' : 'Todos los insumos en nivel seguro'}</p>
+          </div>
+          <div class="bg-white rounded-xl p-4 border border-slate-200 border-l-4 border-l-emerald-600 shadow-sm">
+            <p class="text-xs font-bold uppercase text-slate-500">Nivel de Servicio Objetivo</p>
+            <p class="text-2xl font-bold text-emerald-700 mt-1">95% (Z = 1.645)</p>
+            <p class="text-xs text-slate-500 mt-1">Stock de seguridad estocástico activo</p>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-200 flex justify-between items-center">
+            <h2 class="font-bold text-slate-800">Estado Actual del Inventario de Materias Primas (Parámetros I.O.)</h2>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left">
+              <thead class="bg-slate-100 text-slate-600 uppercase text-xs">
+                <tr>
+                  <th class="px-4 py-3">Materia Prima</th>
+                  <th class="px-4 py-3">Stock Actual</th>
+                  <th class="px-4 py-3">Punto de Reorden (R)</th>
+                  <th class="px-4 py-3">Lote Óptimo (EOQ)</th>
+                  <th class="px-4 py-3">Stock Seg. (SS)</th>
+                  <th class="px-4 py-3">Estado</th>
+                </tr>
+              </thead>
+              <tbody>${filas}</tbody>
+            </table>
+          </div>
+        </div>`;
+    }
+
+    // ========================
+    // 4. RENDER: ENTRADAS
+    // ========================
+    function renderEntradas() {
+      const selectActual = document.getElementById("ent-insumo")?.value || state.materiasPrimas[0].id;
+      const insumo = state.materiasPrimas.find(m => m.id == selectActual) || state.materiasPrimas[0];
+      const criticos = state.materiasPrimas.filter(m => m.stock <= m.puntoReorden);
+
+      const opciones = state.materiasPrimas.map(m =>
+        `<option value="${m.id}" ${m.id == insumo.id ? 'selected' : ''}>${m.nombre} (Stock: ${formatoNum(m.stock)} ${m.unidad}${m.stock <= m.puntoReorden ? ' — ¡REORDENAR!' : ''})</option>`
+      ).join("");
+
+      const filasCriticas = criticos.length
+        ? criticos.map(m => `<tr class="border-b border-slate-100"><td class="py-2 font-medium">${m.nombre}</td><td class="py-2 text-red-600 font-bold">${formatoNum(m.stock)} ${m.unidad}</td><td class="py-2 font-bold">${m.eoq} ${m.unidad}</td></tr>`).join("")
+        : `<tr><td colspan="3" class="py-3 text-center text-emerald-700 font-medium">Sin alertas activas</td></tr>`;
+
+      document.getElementById("tab-entradas").innerHTML = `
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-7 bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+            <h2 class="font-bold text-slate-800 mb-4">Registrar Entrada de Materia Prima (Compras / Abastecimiento)</h2>
+            <form onsubmit="registrarEntrada(event)" class="space-y-4">
+              <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">Seleccionar Materia Prima</label>
+                <select id="ent-insumo" onchange="renderEntradas()" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-slate-50">${opciones}</select>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">Proveedor Asignado (Lead Time: ${insumo.leadTime} días)</label>
+                <input type="text" readonly value="${insumo.proveedor}" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm bg-slate-100 text-slate-600" />
+              </div>
+              <div>
+                <div class="flex justify-between items-center mb-1">
+                  <label class="block text-xs font-bold text-slate-600">Cantidad a Ingresar (${insumo.unidad})</label>
+                  <button type="button" onclick="document.getElementById('ent-cantidad').value=${insumo.eoq}" class="text-xs font-semibold text-emerald-700 hover:underline">Usar EOQ sugerido (${insumo.eoq})</button>
+                </div>
+                <input id="ent-cantidad" type="number" step="0.01" min="0.01" value="${insumo.eoq}" required class="w-full border border-emerald-400 bg-emerald-50/40 rounded-lg px-3 py-2 text-sm font-bold" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">Nota / Folio de Factura (opcional)</label>
+                <input id="ent-nota" type="text" placeholder="Ej. Pedido EOQ #105 - Reposición" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-slate-50" />
+              </div>
+              <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-lg text-sm transition">+ Registrar Entrada en Inventario</button>
+            </form>
+          </div>
+
+          <div class="lg:col-span-5 space-y-4">
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+              <h3 class="font-bold text-slate-800 mb-3">Recomendación del Motor EOQ</h3>
+              <div class="bg-amber-50 border border-amber-300 rounded-lg p-3.5 text-sm text-amber-950 space-y-1">
+                <p><b>Insumo:</b> ${insumo.nombre}</p>
+                <p>• <b>Stock Actual:</b> ${formatoNum(insumo.stock)} ${insumo.unidad}</p>
+                <p>• <b>Punto de Reorden (R):</b> ${formatoNum(insumo.puntoReorden)} ${insumo.unidad}</p>
+                <p>• <b>Lote Económico (EOQ):</b> <b>${insumo.eoq} ${insumo.unidad}</b></p>
+              </div>
+            </div>
+
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+              <h3 class="font-bold text-slate-800 mb-2">Insumos con Alerta Activa</h3>
+              <table class="w-full text-xs text-left">
+                <thead class="text-slate-500 border-b border-slate-200">
+                  <tr><th class="py-2">Insumo</th><th class="py-2">Actual</th><th class="py-2">Sugerido EOQ</th></tr>
+                </thead>
+                <tbody>${filasCriticas}</tbody>
+              </table>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    function registrarEntrada(e) {
+      e.preventDefault();
+      const id = Number(document.getElementById("ent-insumo").value);
+      const cantidad = parseFloat(document.getElementById("ent-cantidad").value);
+      const nota = document.getElementById("ent-nota").value.trim();
+      const insumo = state.materiasPrimas.find(m => m.id === id);
+      if (!insumo || isNaN(cantidad) || cantidad <= 0) return;
+
+      insumo.stock = +(insumo.stock + cantidad).toFixed(3);
+      const fecha = new Date().toLocaleString("es-MX", { dateStyle: "short", timeStyle: "short" });
+      state.historial.unshift({
+        fecha,
+        tipo: "ENTRADA",
+        item: insumo.nombre,
+        cantidad: `+${formatoNum(cantidad)} ${insumo.unidad}`,
+        detalle: `${nota ? nota + ' • ' : ''}Stock actualizado: ${formatoNum(insumo.stock)} ${insumo.unidad}`
+      });
+
+      guardarEstado();
+      renderizarTodo();
+      mostrarToast(`Entrada registrada: +${formatoNum(cantidad)} ${insumo.unidad} de ${insumo.nombre}`, "bg-emerald-600");
+    }
+
+    // ========================
+    // 5. RENDER: SALIDAS (BOM)
+    // ========================
+    function renderSalidas() {
+      const prodSel = document.getElementById("sal-producto")?.value || state.productos[0].id;
+      const cantSel = Math.max(1, parseInt(document.getElementById("sal-cantidad")?.value || "10", 10));
+      const prod = state.productos.find(p => p.id == prodSel) || state.productos[0];
+
+      const opciones = state.productos.map(p =>
+        `<option value="${p.id}" ${p.id == prod.id ? 'selected' : ''}>${p.nombre} ($${p.precio}.00 MXN c/u)</option>`
+      ).join("");
+
+      let alcanza = true;
+      const filasBom = prod.receta.map(r => {
+        const ins = state.materiasPrimas.find(m => m.id === r.insumoId);
+        const totalDesc = +(r.cantidad * cantSel).toFixed(3);
+        const restante = +(ins.stock - totalDesc).toFixed(3);
+        if (restante < 0) alcanza = false;
+        return `
+          <tr class="border-b border-slate-100">
+            <td class="py-2 font-medium">${ins.nombre}</td>
+            <td class="py-2">${r.cantidad} ${ins.unidad}</td>
+            <td class="py-2 font-bold text-red-700">-${formatoNum(totalDesc)} ${ins.unidad}</td>
+            <td class="py-2 font-bold ${restante < 0 ? 'text-red-600' : 'text-slate-700'}">${formatoNum(restante)} ${ins.unidad}</td>
+          </tr>`;
+      }).join("");
+
+      document.getElementById("tab-salidas").innerHTML = `
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-5 bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+            <h2 class="font-bold text-slate-800 mb-4">Registrar Salida / Venta de Producto Terminado</h2>
+            <form onsubmit="registrarSalida(event)" class="space-y-4">
+              <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">Producto Terminado (Catálogo Panadería May)</label>
+                <select id="sal-producto" onchange="renderSalidas()" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-slate-50">${opciones}</select>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">Cantidad Vendida / Producida (piezas)</label>
+                <input id="sal-cantidad" type="number" min="1" value="${cantSel}" oninput="renderSalidas()" required class="w-full border border-amber-400 bg-amber-50/40 rounded-lg px-3 py-2 text-sm font-bold" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">Total Estimado de Venta</label>
+                <input type="text" readonly value="$${formatoNum(prod.precio * cantSel)}.00 MXN" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm bg-slate-100 font-bold text-slate-800" />
+              </div>
+              <button type="submit" ${alcanza ? '' : 'disabled'} class="w-full ${alcanza ? 'bg-amber-600 hover:bg-amber-700' : 'bg-slate-400 cursor-not-allowed'} text-white font-bold py-2.5 rounded-lg text-sm transition">
+                ${alcanza ? 'Confirmar Venta y Descontar Insumos (BOM)' : 'Stock insuficiente para esta cantidad'}
+              </button>
+            </form>
+          </div>
+
+          <div class="lg:col-span-7 bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+            <h3 class="font-bold text-slate-800 mb-2">Desglose Automático de Receta (BOM)</h3>
+            <p class="text-xs text-slate-500 mb-3">Al confirmar <b>${cantSel} piezas de ${prod.nombre}</b>, se descontarán automáticamente estas materias primas:</p>
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs text-left">
+                <thead class="bg-slate-100 text-slate-600">
+                  <tr><th class="py-2 px-2">Materia Prima</th><th class="py-2 px-2">Por pieza</th><th class="py-2 px-2">Total a descontar</th><th class="py-2 px-2">Stock restante</th></tr>
+                </thead>
+                <tbody>${filasBom}</tbody>
+              </table>
+            </div>
+            <div class="mt-4 bg-amber-50 border border-amber-300 rounded-lg p-3 text-xs text-amber-950">
+              <b>Validación de Integridad:</b> El sistema verifica que exista stock suficiente de cada ingrediente antes de autorizar la salida.
+            </div>
+          </div>
+        </div>`;
+    }
+
+    function registrarSalida(e) {
+      e.preventDefault();
+      const prodId = Number(document.getElementById("sal-producto").value);
+      const cantidad = parseInt(document.getElementById("sal-cantidad").value, 10);
+      const prod = state.productos.find(p => p.id === prodId);
+      if (!prod || isNaN(cantidad) || cantidad <= 0) return;
+
+      // Validar stock
+      for (const r of prod.receta) {
+        const ins = state.materiasPrimas.find(m => m.id === r.insumoId);
+        if (ins.stock < +(r.cantidad * cantidad).toFixed(3)) {
+          mostrarToast(`Stock insuficiente de ${ins.nombre}`, "bg-red-600");
+          return;
+        }
+      }
+
+      // Descontar insumos
+      const detalles = [];
+      for (const r of prod.receta) {
+        const ins = state.materiasPrimas.find(m => m.id === r.insumoId);
+        const desc = +(r.cantidad * cantidad).toFixed(3);
+        ins.stock = +(ins.stock - desc).toFixed(3);
+        detalles.push(`${ins.nombre} (-${formatoNum(desc)} ${ins.unidad})`);
+      }
+
+      const fecha = new Date().toLocaleString("es-MX", { dateStyle: "short", timeStyle: "short" });
+      state.historial.unshift({
+        fecha,
+        tipo: "SALIDA",
+        item: prod.nombre,
+        cantidad: `${cantidad} pzas ($${formatoNum(prod.precio * cantidad)})`,
+        detalle: `Descontó: ${detalles.join(", ")}`
+      });
+
+      guardarEstado();
+      renderizarTodo();
+      mostrarToast(`Venta registrada: ${cantidad} ${prod.nombre}. Insumos descontados.`, "bg-amber-600");
+    }
+
+    // ========================
+    // 6. RENDER: HISTORIAL
+    // ========================
+    function renderHistorial() {
+      const filas = state.historial.map(h => {
+        const badge = h.tipo === "ENTRADA"
+          ? `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700">ENTRADA / COMPRA</span>`
+          : `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800">SALIDA / VENTA</span>`;
+        return `
+          <tr class="border-b border-slate-200 hover:bg-slate-50">
+            <td class="px-4 py-3 whitespace-nowrap text-slate-600">${h.fecha}</td>
+            <td class="px-4 py-3">${badge}</td>
+            <td class="px-4 py-3 font-semibold">${h.item}</td>
+            <td class="px-4 py-3 font-bold">${h.cantidad}</td>
+            <td class="px-4 py-3 text-slate-600">${h.detalle}</td>
+          </tr>`;
+      }).join("");
+
+      document.getElementById("tab-historial").innerHTML = `
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-200">
+            <h2 class="font-bold text-slate-800">Bitácora de Movimientos — Entradas, Salidas y Consumo de Materia Prima</h2>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left">
+              <thead class="bg-slate-100 text-slate-600 uppercase text-xs">
+                <tr>
+                  <th class="px-4 py-3">Fecha y Hora</th>
+                  <th class="px-4 py-3">Tipo</th>
+                  <th class="px-4 py-3">Producto / Insumo</th>
+                  <th class="px-4 py-3">Cantidad</th>
+                  <th class="px-4 py-3">Detalle de Impacto (BOM / Stock)</th>
+                </tr>
+              </thead>
+              <tbody>${filas}</tbody>
+            </table>
+          </div>
+        </div>`;
+    }
+
+    // ========================
+    // 7. RENDER: MODELO MER
+    // ========================
+    function renderMER() {
+      const entidades = [
+        { titulo: "PROVEEDOR", tag: "1:N", color: "bg-blue-700", campos: ["<b class='text-amber-700'>PK</b> id_proveedor (INT)", "nombre (VARCHAR)", "telefono (VARCHAR)", "<b>tiempo_entrega_L</b> (INT días)"] },
+        { titulo: "MATERIA_PRIMA", tag: "I.O.", color: "bg-amber-700", campos: ["<b class='text-amber-700'>PK</b> id_insumo (INT)", "<b class='text-blue-700'>FK</b> id_proveedor (INT)", "nombre, unidad_medida", "<b>stock_actual, S, H, R, EOQ, SS</b>"] },
+        { titulo: "RECETA_DETALLE (BOM)", tag: "N:M", color: "bg-slate-800", campos: ["<b class='text-amber-700'>PK/FK</b> id_producto (INT)", "<b class='text-amber-700'>PK/FK</b> id_insumo (INT)", "<b>cantidad_requerida</b> (DEC)", "<i>Puente de consumo automático</i>"] },
+        { titulo: "PRODUCTO_TERMINADO", tag: "1:N", color: "bg-emerald-700", campos: ["<b class='text-amber-700'>PK</b> id_producto (INT)", "nombre (VARCHAR)", "precio_venta (DECIMAL)", "stock_vitrina (INT)"] },
+        { titulo: "VENTA", tag: "1:N", color: "bg-slate-800", campos: ["<b class='text-amber-700'>PK</b> id_venta (INT)", "fecha_venta (DATETIME)", "total (DECIMAL)", "<i>Alimenta demanda histórica D</i>"] },
+        { titulo: "DETALLE_VENTA", tag: "N:1", color: "bg-slate-800", campos: ["<b class='text-amber-700'>PK</b> id_detalle (INT)", "<b class='text-blue-700'>FK</b> id_venta (INT)", "<b class='text-blue-700'>FK</b> id_producto (INT)", "cantidad_vendida (INT)"] }
+      ];
+
+      const cards = entidades.map(e => `
+        <div class="bg-white rounded-xl border border-slate-300 shadow-sm overflow-hidden">
+          <div class="${e.color} text-white px-4 py-2.5 text-sm font-bold flex justify-between items-center">
+            <span>${e.titulo}</span>
+            <span class="text-xs opacity-90">${e.tag}</span>
+          </div>
+          <ul class="p-4 text-xs space-y-1.5 text-slate-700">
+            ${e.campos.map(c => `<li>${c}</li>`).join("")}
+          </ul>
+        </div>`).join("");
+
+      document.getElementById("tab-mer").innerHTML = `
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-5">${cards}</div>
+        <div class="bg-white border border-slate-300 rounded-xl p-4 text-sm text-slate-700 space-y-1.5 shadow-sm">
+          <p class="font-bold text-slate-900">Relaciones y Cardinalidades del Sistema Panadería May:</p>
+          <p>• <b>PROVEEDOR (1) ── (N) MATERIA_PRIMA:</b> Un proveedor suministra múltiples insumos con un Lead Time (L) definido.</p>
+          <p>• <b>PRODUCTO_TERMINADO (N) ── [RECETA_DETALLE / BOM] ── (M) MATERIA_PRIMA:</b> Cada pan consume cantidades exactas de varios insumos.</p>
+          <p>• <b>VENTA (1) ── (N) DETALLE_VENTA (N) ── (1) PRODUCTO_TERMINADO:</b> Cada salida registrada descuenta insumos y actualiza el historial.</p>
+        </div>`;
+    }
+
+    function renderizarTodo() {
+      renderInventario();
+      renderEntradas();
+      renderSalidas();
+      renderHistorial();
+      renderMER();
+    }
+
+    // Iniciar aplicación
+    cambiarTab("inventario");
+  </script>
+</body>
+</html>
